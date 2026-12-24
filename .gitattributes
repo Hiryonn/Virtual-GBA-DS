@@ -1,0 +1,6 @@
+* text=auto
+*.bat text eol=crlf
+*.wasm binary
+*.png binary
+*.ico binary
+moteurs/*.js -text

@@ -1,0 +1,36 @@
+{
+  "name": "virtual-gba-ds",
+  "productName": "Virtual GBA DS",
+  "version": "1.0.0",
+  "description": "Joue à tes jeux Game Boy, Game Boy Color, Game Boy Advance et Nintendo DS.",
+  "main": "main.js",
+  "author": "Ednid Factory",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "test": "node test/cartouches.js",
+    "test:moteurs": "node test/moteurs.js"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.ednidfactory.virtualgbads",
+    "productName": "Virtual GBA DS",
+    "directories": { "buildResources": "build", "output": "dist" },
+    "files": ["main.js", "preload.js", "src/**", "renderer/**", "moteurs/**", "licences/**", "LICENSE", "assets/icon.png"],
+    "win": { "target": ["nsis", "portable"], "icon": "build/icon.ico" },
+    "portable": { "artifactName": "Virtual-GBA-DS-Portable.exe" },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "shortcutName": "Virtual GBA DS"
+    },
+    "mac": { "target": "dmg", "icon": "build/icon.png", "category": "public.app-category.games" },
+    "linux": { "target": "AppImage", "icon": "build/icon.png" }
+  }
+}

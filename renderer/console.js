@@ -1,0 +1,162 @@
+// Worker : fait tourner le jeu sans gêner la page. Le son part directement vers son.js.
+'use strict';
+/* global EdnidMoteur, MoteurMGBA, MoteurMelonDS */
+importScripts('moteur.js');
+
+let m = null;
+let son = null; // port vers la sortie audio
+let marche = false;
+let vitesse = 1;
+let dette = 0; // images en retard
+let avant = 0;
+let numero = 0;
+let minuteur = 0;
+const libres = []; // images rendues par la page, à réutiliser
+
+/* ------------------------------ Compression des états ------------------------------ */
+const passer = async (d, flux) => new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(flux)).arrayBuffer());
+const compresser = (d) => passer(d, new CompressionStream('gzip'));
+const decompresser = (d) => passer(d, new DecompressionStream('gzip'));
+
+/* ------------------------------------- Marche ------------------------------------- */
+function envoyerImage() {
+  const i = m.image;
+  if (!i || !m.nouvelle) return;
+  m.image = null;
+  postMessage({ t: 'image', largeur: i.largeur, hauteur: i.hauteur, pixels: i.pixels.buffer }, [i.pixels.buffer]);
+}
+function image(visible) {
+  m.dessiner = visible;
+  m.nouvelle = false;
+  if (visible && !m.image) {
+    const l = libres.pop();
+    if (l) m.image = l;
+  }
+  m.avancer();
+  // En accéléré, une image sur « vitesse » garde son son : il reste à la bonne hauteur
+  const sons = m.prendreSon();
+  if (son && numero++ % vitesse === 0) for (const s of sons) son.postMessage(s, [s.buffer]);
+}
+function tour() {
+  if (!marche) return;
+  const t = performance.now();
+  dette = Math.min(dette + ((t - avant) * m.ips * vitesse) / 1000, 6 * vitesse); // jamais de rattrapage à l'infini
+  avant = t;
+  const limite = t + 30;
+  try {
+    while (dette >= 1) {
+      dette--;
+      const derniere = dette < 1 || performance.now() > limite;
+      image(derniere);
+      if (derniere) {
+        envoyerImage();
+        break;
+      }
+    }
+  } catch (e) {
+    marche = false;
+    postMessage({ t: 'erreur', message: "Le jeu s'est arrêté : " + e.message });
+    return;
+  }
+  minuteur = setTimeout(tour, 3);
+}
+function demarrer() {
+  if (marche || !m) return;
+  marche = true;
+  avant = performance.now();
+  dette = 1;
+  tour();
+}
+function arreter() {
+  marche = false;
+  clearTimeout(minuteur);
+}
+
+/* ----------------------------- Sauvegarde de la cartouche ----------------------------- */
+let gardee = null; // déjà sur le disque
+let vue = null; // au dernier passage
+const pareil = (a, b) => {
+  if (!a || !b || a.length !== b.length) return a === b;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+// Le jeu écrit en plusieurs fois : on attend une seconde sans changement, sauf à la fermeture
+function surveiller(toutDeSuite) {
+  if (!m) return;
+  if (toutDeSuite) m.viderSauvegarde();
+  const d = m.lireSauvegarde();
+  if (d && !pareil(d, gardee) && (toutDeSuite || pareil(d, vue))) {
+    gardee = d;
+    const copie = d.slice();
+    postMessage({ t: 'sauvegarde', donnees: copie }, [copie.buffer]);
+  }
+  vue = d;
+}
+setInterval(() => marche && surveiller(false), 1000);
+
+/* ------------------------------------ Messages ------------------------------------ */
+const repondre = (d, donnees) => postMessage({ t: 'reponse', n: d.n, donnees });
+const actions = {
+  async charger(d) {
+    importScripts(`../moteurs/${d.moteur}.js`);
+    m = await EdnidMoteur.Moteur.creer(d.moteur, d.moteur === 'mgba' ? MoteurMGBA : MoteurMelonDS, d.wasm);
+    m.charger(new Uint8Array(d.rom), d.ext, d.sauvegarde);
+    m.avancer(); // la mémoire de sauvegarde n'existe qu'après la première image
+    m.prendreSon();
+    gardee = vue = m.lireSauvegarde();
+    let repris = false;
+    if (d.etat) {
+      try {
+        m.remettreEtat(await decompresser(d.etat));
+        repris = true;
+      } catch {
+        m.recommencer();
+      }
+    }
+    repondre(d, { ips: m.ips, frequence: m.frequence, repris });
+  },
+  son(d) {
+    son = d.port;
+  },
+  marche: demarrer,
+  pause(d) {
+    arreter();
+    surveiller(true);
+    repondre(d);
+  },
+  boutons(d) {
+    if (m) m.boutons = d.masque;
+  },
+  stylet(d) {
+    if (m) m.stylet = d.point;
+  },
+  vitesse(d) {
+    vitesse = d.valeur;
+  },
+  rendre(d) {
+    if (libres.length < 3) libres.push({ largeur: d.largeur, hauteur: d.hauteur, pixels: new Uint32Array(d.pixels) });
+  },
+  async etat(d) {
+    const z = await compresser(m.lireEtat());
+    repondre(d, z);
+  },
+  async remettre(d) {
+    m.remettreEtat(await decompresser(d.etat));
+    // Une image, pour voir le résultat même en pause
+    image(true);
+    envoyerImage();
+    repondre(d);
+  },
+  recommencer(d) {
+    m.recommencer();
+    repondre(d);
+  },
+};
+onmessage = async (e) => {
+  try {
+    await actions[e.data.t](e.data);
+  } catch (err) {
+    if (e.data.n) postMessage({ t: 'reponse', n: e.data.n, erreur: err.message || String(err) });
+    else postMessage({ t: 'erreur', message: err.message || String(err) });
+  }
+};
