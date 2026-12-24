@@ -1,0 +1,58 @@
+diff --git a/src/NDSCart.cpp b/src/NDSCart.cpp
+index d0affcb..3cd1a28 100644
+--- a/src/NDSCart.cpp
++++ b/src/NDSCart.cpp
+@@ -57,6 +57,7 @@ u8 TransferCmd[8];
+ 
+ bool CartInserted;
+ u8* CartROM;
++bool CartROMOwned = true; // Ednid: false when CartROM is the frontend's buffer
+ u32 CartROMSize;
+ u32 CartID;
+ bool CartIsHomebrew;
+@@ -1409,14 +1410,14 @@ bool Init()
+ 
+ void DeInit()
+ {
+-    if (CartROM) delete[] CartROM;
++    if (CartROM && CartROMOwned) delete[] CartROM;
+     if (Cart) delete Cart;
+ }
+ 
+ void Reset()
+ {
+     CartInserted = false;
+-    if (CartROM) delete[] CartROM;
++    if (CartROM && CartROMOwned) delete[] CartROM;
+     CartROM = nullptr;
+     CartROMSize = 0;
+     CartID = 0;
+@@ -1684,6 +1685,7 @@ bool LoadROM(const char* path, const char* sram, bool direct)
+     while (CartROMSize < len)
+         CartROMSize <<= 1;
+ 
++    CartROMOwned = true;
+     CartROM = new u8[CartROMSize];
+     memset(CartROM, 0, CartROMSize);
+     fseek(f, 0, SEEK_SET);
+@@ -1703,9 +1705,17 @@ bool LoadROM(const u8* romdata, u32 filelength, const char *sram, bool direct)
+     while (CartROMSize < len)
+         CartROMSize <<= 1;
+ 
+-    CartROM = new u8[CartROMSize];
+-    memset(CartROM, 0, CartROMSize);
+-    memcpy(CartROM, romdata, filelength);
++    // Ednid: a 512 MB cartridge and its copy do not fit in WebAssembly memory.
++    // The frontend keeps the buffer until the game closes, so use it in place.
++    CartROMOwned = CartROMSize != filelength;
++    if (CartROMOwned)
++    {
++        CartROM = new u8[CartROMSize];
++        memset(CartROM, 0, CartROMSize);
++        memcpy(CartROM, romdata, filelength);
++    }
++    else
++        CartROM = (u8*)romdata;
+ 
+     return LoadROMCommon(filelength, sram, direct);
+ }

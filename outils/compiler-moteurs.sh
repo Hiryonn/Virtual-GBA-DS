@@ -16,6 +16,9 @@ prendre() { # nom, adresse, version
 }
 prendre mgba https://github.com/libretro/mgba "$MGBA"
 prendre melonds https://github.com/libretro/melonds "$MELONDS"
+# Cartouche de 512 Mo lue sans copie : deux exemplaires ne tiennent pas dans la mémoire d'un module WebAssembly
+git -C melonds checkout -q -- src/NDSCart.cpp
+git -C melonds apply "$ici/outils/melonds-cartouche-en-place.patch"
 
 # Un seul fil d'exécution : la WebView d'Android n'a pas de mémoire partagée
 lier() { # archive, nom du fichier, nom de la fonction, mémoire de départ, options

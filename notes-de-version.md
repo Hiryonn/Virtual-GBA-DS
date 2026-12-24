@@ -1,3 +1,4 @@
-## Virtual GBA / DS 1.0.0
+## Virtual GBA / DS 1.0.1
 
-- Première version : jeux Game Boy, Game Boy Color, Game Boy Advance et Nintendo DS.
+- Les gros jeux DS (512 Mo) s'ouvrent : ils s'arrêtaient avec le message « Aborted ».
+- Message d'erreur en français quand un jeu ne peut pas être lu.

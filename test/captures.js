@@ -22,6 +22,8 @@ async function essai(w) {
   const js = (c) => w.webContents.executeJavaScript(c, true);
   const photo = async (nom) => fs.writeFileSync(path.join(sortie, nom + '.png'), (await w.webContents.capturePage()).toPNG());
   const cliquer = (s) => js(`document.querySelector(${JSON.stringify(s)}).click()`);
+  // Un jeu de 512 Mo met quelques secondes à s'ouvrir
+  const ouvert = async () => { for (let i = 0; i < 100 && !(await js('!!(Jeu.enCours && Jeu.enCours.vues > 30)')); i++) await attendre(150); };
   await attendre(800);
   await photo('1-vide');
   await cliquer('[data-action="dossier"]');
@@ -32,7 +34,8 @@ async function essai(w) {
     const j = liste.find((x) => x.console === c);
     if (!j) { verifier(c, false, 'jeu absent'); continue; }
     await cliquer(`[data-jouer="${j.id}"]`);
-    await attendre(3000);
+    await ouvert();
+    await attendre(1500);
     const etat = () => js(`(() => { const c = document.querySelector('#ecran1'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const s = new Set(); for (let i = 0; i < d.length; i += 4) s.add(d[i] << 16 | d[i+1] << 8 | d[i+2]); return { ouvert: !!Jeu.enCours, vues: Jeu.enCours && Jeu.enCours.vues, son: Jeu.enCours && Jeu.enCours.ctx && Jeu.enCours.ctx.state, noeud: !!(Jeu.enCours && Jeu.enCours.noeud), couleurs: s.size, repris: Jeu.enCours && Jeu.enCours.repris }; })()`);
     const a = await etat();
     await attendre(2000);
@@ -59,7 +62,7 @@ async function essai(w) {
     await js('Jeu.quitter()');
     await attendre(300);
     await cliquer(`[data-jouer="${j.id}"]`);
-    await attendre(1800);
+    await ouvert();
     const r = await etat();
     verifier(c + ' reprise automatique', r.ouvert && r.repris && r.couleurs > 1);
     await js('Jeu.quitter()');

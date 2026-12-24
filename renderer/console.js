@@ -55,7 +55,7 @@ function tour() {
     }
   } catch (e) {
     marche = false;
-    postMessage({ t: 'erreur', message: "Le jeu s'est arrêté : " + e.message });
+    postMessage({ t: 'erreur', message: "Le jeu s'est arrêté. " + enClair(e) });
     return;
   }
   minuteur = setTimeout(tour, 3);
@@ -152,11 +152,13 @@ const actions = {
     repondre(d);
   },
 };
+// Les pannes internes d'un moteur (« Aborted… ») ne disent rien au joueur
+const enClair = (err) => (err instanceof WebAssembly.RuntimeError || err instanceof RangeError ? "Le moteur n'a pas réussi à lire ce jeu. Le fichier est peut-être abîmé, ou la mémoire libre insuffisante." : err.message || String(err));
 onmessage = async (e) => {
   try {
     await actions[e.data.t](e.data);
   } catch (err) {
-    if (e.data.n) postMessage({ t: 'reponse', n: e.data.n, erreur: err.message || String(err) });
-    else postMessage({ t: 'erreur', message: err.message || String(err) });
+    if (e.data.n) postMessage({ t: 'reponse', n: e.data.n, erreur: enClair(err) });
+    else postMessage({ t: 'erreur', message: enClair(err) });
   }
 };
