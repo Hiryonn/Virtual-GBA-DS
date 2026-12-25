@@ -25,46 +25,80 @@ function envoyerImage() {
   m.image = null;
   postMessage({ t: 'image', largeur: i.largeur, hauteur: i.hauteur, pixels: i.pixels.buffer }, [i.pixels.buffer]);
 }
-function image(visible) {
+function image(visible, suivante) {
   m.dessiner = visible;
   m.nouvelle = false;
   if (visible && !m.image) {
     const l = libres.pop();
     if (l) m.image = l;
   }
-  m.avancer();
-  // En accéléré, une image sur « vitesse » garde son son : il reste à la bonne hauteur
+  m.avancer(suivante);
   const sons = m.prendreSon();
-  if (son && numero++ % vitesse === 0) for (const s of sons) son.postMessage(s, [s.buffer]);
+  if (vitesse === 1) envoyerSons(sons);
+  else if (sonDu >= 1) {
+    sonDu--;
+    envoyerSons(sons);
+  } else coupe = true;
 }
+// En accéléré, on garde juste assez d'images sonores pour le temps écoulé : le son reste à la bonne hauteur, sans trou
+let sonDu = 0;
+let coupe = false; // du son vient d'être sauté
+let fin = [0, 0];
+function envoyerSons(sons) {
+  for (const s of sons) {
+    if (!s.length) continue;
+    if (coupe) {
+      // Raccord en douceur avec le dernier son envoyé : évite les claquements
+      const ecart = [fin[0] - s[0], fin[1] - s[1]];
+      const n = Math.min(256, s.length);
+      for (let i = 0; i < n; i++) s[i] = Math.max(-32768, Math.min(32767, s[i] + ecart[i & 1] * (1 - i / n)));
+      coupe = false;
+    }
+    fin = [s[s.length - 2], s[s.length - 1]];
+    if (son) son.postMessage(s, [s.buffer]);
+  }
+}
+
+const LOT = 30; // ms de calcul au plus entre deux images montrées
 function tour() {
   if (!marche) return;
   const t = performance.now();
-  dette = Math.min(dette + ((t - avant) * m.ips * vitesse) / 1000, 6 * vitesse); // jamais de rattrapage à l'infini
+  const ecoule = ((t - avant) * m.ips) / 1000;
+  dette = Math.min(dette + ecoule * vitesse, 6 * vitesse); // jamais de rattrapage à l'infini
+  sonDu = Math.min(sonDu + ecoule, 6);
   avant = t;
-  const limite = t + 30;
+  let enRetard = false;
   try {
-    while (dette >= 1) {
-      dette--;
-      const derniere = dette < 1 || performance.now() > limite;
-      image(derniere);
-      if (derniere) {
-        envoyerImage();
-        break;
+    // En accéléré, une image montrée par image normale suffit : les autres ne sont pas dessinées
+    if (dette >= vitesse) {
+      let reste = Math.floor(dette);
+      for (let faites = 0; reste; faites++) {
+        // S'il n'y a plus le temps, encore deux images : une pour préparer, une à montrer
+        const passe = performance.now() - t;
+        if (faites && reste > 2 && passe + (2 * passe) / faites > LOT) {
+          enRetard = true;
+          reste = 2;
+        }
+        reste--;
+        dette--;
+        image(!reste, reste === 1);
       }
+      envoyerImage();
+      if (enRetard) dette = Math.min(dette, vitesse);
     }
   } catch (e) {
     marche = false;
     postMessage({ t: 'erreur', message: "Le jeu s'est arrêté. " + enClair(e) });
     return;
   }
-  minuteur = setTimeout(tour, 3);
+  minuteur = setTimeout(tour, enRetard ? 0 : 3);
 }
 function demarrer() {
   if (marche || !m) return;
   marche = true;
   avant = performance.now();
-  dette = 1;
+  dette = vitesse;
+  sonDu = 0;
   tour();
 }
 function arreter() {
@@ -132,6 +166,8 @@ const actions = {
   },
   vitesse(d) {
     vitesse = d.valeur;
+    dette = Math.min(dette, vitesse);
+    sonDu = 0;
   },
   rendre(d) {
     if (libres.length < 3) libres.push({ largeur: d.largeur, hauteur: d.hauteur, pixels: new Uint32Array(d.pixels) });

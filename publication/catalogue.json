@@ -1,11 +1,11 @@
 {
   "id": "virtual-gba-ds",
   "kind": "software",
-  "name": "Virtual GBA / DS",
+  "name": "Virtual GBA / NDS",
   "tagline": "Joue à tes jeux Game Boy, Game Boy Color, Game Boy Advance et Nintendo DS",
   "description": "L'émulateur d'Ednid Factory.\n\n• Game Boy, Game Boy Color, Game Boy Advance et Nintendo DS\n• Reprise automatique là où tu t'es arrêté, et 4 sauvegardes rapides par jeu\n• Sauvegardes .sav à importer ou exporter\n• Clavier, manette ou boutons à l'écran, touches au choix\n• Vitesse accélérée, captures d'écran et écrans DS disposés comme tu veux\n\nAucun jeu n'est fourni : ajoute les copies de tes propres cartouches.",
   "color": "#8b6cff",
-  "executable": "Virtual GBA DS.exe",
+  "executable": "Virtual GBA NDS.exe",
   "changelog": "Première version.",
   "screenshots": [
     {

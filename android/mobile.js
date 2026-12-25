@@ -1,5 +1,5 @@
 'use strict';
-// Virtual GBA / DS sur téléphone : des icônes aux onglets, et la touche Retour d'Android.
+// Virtual GBA / NDS sur téléphone : des icônes aux onglets, et la touche Retour d'Android.
 /* global Jeu, S, aller */
 (() => {
   const icones = {

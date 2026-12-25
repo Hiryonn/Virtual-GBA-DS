@@ -1,4 +1,4 @@
-/* Virtual GBA / DS sur téléphone : onglets en bas, sous le pouce. Le jeu lui-même est mis en page par styles.css. */
+/* Virtual GBA / NDS sur téléphone : onglets en bas, sous le pouce. Le jeu lui-même est mis en page par styles.css. */
 @media (max-width: 760px) {
   .topbar { gap: 8px; padding: 0 10px; height: 56px; backdrop-filter: none; background: var(--bg2); }
   .brand-name { display: none; }

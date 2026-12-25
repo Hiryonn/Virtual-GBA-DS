@@ -184,7 +184,9 @@
       }
     }
 
-    avancer() {
+    // suivante : la prochaine image sera-t-elle montrée ? (melonDS en prépare une partie d'avance)
+    avancer(suivante = true) {
+      if (this.M._melonds_frameskip) this.M._melonds_frameskip(this.dessiner ? 0 : suivante ? 1 : 2);
       this.M._retro_run();
     }
 
@@ -210,6 +212,7 @@
       if (this.nom !== 'melonds') return;
       const vraie = Date.now;
       Date.now = () => vraie() + 5000;
+      this.dessiner = true;
       try {
         this.avancer();
       } finally {

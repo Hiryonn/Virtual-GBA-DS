@@ -51,7 +51,7 @@ function vueBiblio() {
   if (!S.jeux.length) {
     vue.innerHTML = `<div class="page vide"><div class="vide-image"><svg viewBox="0 0 120 80" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><rect x="12" y="8" width="38" height="62" rx="7"/><rect x="19" y="16" width="24" height="20" rx="2" fill="currentColor" stroke="none" opacity=".35"/><path d="M26 44v10M21 49h10M41 47h.01M37 53h.01" stroke-linecap="round"/><rect x="62" y="20" width="50" height="36" rx="10"/><rect x="75" y="27" width="24" height="17" rx="2" fill="currentColor" stroke="none" opacity=".35"/></svg></div>
       <h1>Ajoute tes jeux</h1>
-      <p>Virtual GBA / DS fait tourner les jeux Game Boy, Game Boy Color, Game Boy Advance et Nintendo DS. Aucun jeu n'est fourni : ajoute les fichiers <b>.gb</b>, <b>.gbc</b>, <b>.gba</b>, <b>.nds</b> ou <b>.zip</b> de tes cartouches.</p>
+      <p>Virtual GBA / NDS fait tourner les jeux Game Boy, Game Boy Color, Game Boy Advance et Nintendo DS. Aucun jeu n'est fourni : ajoute les fichiers <b>.gb</b>, <b>.gbc</b>, <b>.gba</b>, <b>.nds</b> ou <b>.zip</b> de tes cartouches.</p>
       <div class="vide-boutons"><button class="btn primary" data-action="fichiers">Choisir des fichiers</button><button class="btn" data-action="dossier">Choisir un dossier</button></div>
       ${S.telephone ? '' : '<p class="dim">Tu peux aussi les glisser ici.</p>'}</div>`;
     return;
@@ -162,7 +162,7 @@ async function option(id, quoi) {
     return;
   }
   if (quoi === 'retirer') {
-    if (await confirmer('Retirer ce jeu ?', S.telephone ? 'Sa copie dans Virtual GBA / DS est supprimée. Tes sauvegardes sont gardées si tu l’ajoutes à nouveau.' : 'Le fichier du jeu et tes sauvegardes restent sur ton ordinateur.', 'Retirer')) majBiblio(await tenter(api.retirer(id)));
+    if (await confirmer('Retirer ce jeu ?', S.telephone ? 'Sa copie dans Virtual GBA / NDS est supprimée. Tes sauvegardes sont gardées si tu l’ajoutes à nouveau.' : 'Le fichier du jeu et tes sauvegardes restent sur ton ordinateur.', 'Retirer')) majBiblio(await tenter(api.retirer(id)));
     return;
   }
   fermerModale();
@@ -233,8 +233,8 @@ function vueReglages() {
       <button class="btn" data-action="dossier">Ajouter un dossier</button>
     </div>
     <h2 class="section-title">À propos</h2><div class="panel apropos">
-      <p>Virtual GBA / DS ${esc(S.version)}. Aucun jeu ni programme de Nintendo n'est fourni : utilise les copies de tes propres cartouches.</p>
-      <p>Moteurs libres : <button class="lien" data-lien="https://github.com/libretro/mgba">mGBA</button> (MPL 2.0) pour GB, GBC et GBA, <button class="lien" data-lien="https://github.com/libretro/melonds">melonDS</button> (GPL 3) pour DS. Virtual GBA / DS est un logiciel libre sous licence GPL 3.</p>
+      <p>Virtual GBA / NDS ${esc(S.version)}. Aucun jeu ni programme de Nintendo n'est fourni : utilise les copies de tes propres cartouches.</p>
+      <p>Moteurs libres : <button class="lien" data-lien="https://github.com/libretro/mgba">mGBA</button> (MPL 2.0) pour GB, GBC et GBA, <button class="lien" data-lien="https://github.com/libretro/melonds">melonDS</button> (GPL 3) pour DS. Virtual GBA / NDS est un logiciel libre sous licence GPL 3.</p>
       <p class="dim small">Game Boy, Game Boy Advance et Nintendo DS sont des marques de Nintendo, qui n'est pas lié à ce logiciel.</p>
     </div></div>`;
 }
@@ -311,7 +311,7 @@ api.surFermeture(async () => {
   document.documentElement.classList.toggle('telephone', S.telephone);
   Commandes.regler(S.reglages);
   EdnidUI.init({ accentVars: ['--accent'], softVar: '--accent-soft', accountEl: $('#ednidAccount') });
-  try { EdnidWhatsNew.show({ appId: 'virtual-gba-ds', appName: 'Virtual GBA / DS', version: S.version, openExternal: api.lien }); } catch { /* hors ligne */ }
+  try { EdnidWhatsNew.show({ appId: 'virtual-gba-ds', appName: 'Virtual GBA / NDS', version: S.version, openExternal: api.lien }); } catch { /* hors ligne */ }
   aller('biblio');
   if (window.ednid) window.ednid.resume(null).catch(() => {});
   const r = S.dossiers.length ? await tenter(api.actualiser()) : null; // nouveaux jeux dans les dossiers suivis

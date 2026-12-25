@@ -1,1 +1,1 @@
-{ "package": "com.ednidfactory.virtualgbads", "nom": "Virtual GBA / DS", "fond": "#7c55f0", "barre": ".topbar", "zoom": false, "permissions": ["VIBRATE"] }
+{ "package": "com.ednidfactory.virtualgbads", "nom": "Virtual GBA / NDS", "fond": "#7c55f0", "barre": ".topbar", "zoom": false, "permissions": ["VIBRATE"] }

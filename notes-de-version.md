@@ -1,4 +1,5 @@
-## Virtual GBA / DS 1.0.1
+## Virtual GBA / NDS 1.0.2
 
-- Les gros jeux DS (512 Mo) s'ouvrent : ils s'arrêtaient avec le message « Aborted ».
-- Message d'erreur en français quand un jeu ne peut pas être lu.
+- Virtual GBA / DS s'appelle maintenant Virtual GBA / NDS. Tes jeux et tes sauvegardes sont conservés.
+- Le mode accéléré des jeux DS ne ralentit plus : l'image reste fluide et le son ne se coupe plus.
+- Les jeux DS demandent moins de calcul à l'appareil.

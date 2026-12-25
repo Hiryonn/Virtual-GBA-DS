@@ -1,4 +1,4 @@
-# Virtual GBA / DS
+# Virtual GBA / NDS
 
 L'émulateur d'Ednid Factory : jeux Game Boy, Game Boy Color, Game Boy Advance et Nintendo DS, sur Windows, Mac et Android.
 
@@ -31,6 +31,6 @@ Tests : `npm test`, puis avec tes propres jeux d'essai `node test/moteurs.js`, `
 
 ## Licences
 
-Virtual GBA / DS est distribué sous licence GPL 3 ou ultérieure, parce qu'il contient melonDS. Moteurs : [mGBA](https://github.com/libretro/mgba) (MPL 2.0) et [melonDS](https://github.com/libretro/melonds) (GPL 3), sources aux versions indiquées dans `outils/compiler-moteurs.sh`. Textes complets dans `licences/`.
+Virtual GBA / NDS est distribué sous licence GPL 3 ou ultérieure, parce qu'il contient melonDS. Moteurs : [mGBA](https://github.com/libretro/mgba) (MPL 2.0) et [melonDS](https://github.com/libretro/melonds) (GPL 3), sources aux versions indiquées dans `outils/compiler-moteurs.sh`. Textes complets dans `licences/`.
 
 Game Boy, Game Boy Advance et Nintendo DS sont des marques de Nintendo, qui n'est pas lié à ce logiciel.

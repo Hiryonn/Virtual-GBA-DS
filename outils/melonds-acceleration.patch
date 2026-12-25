@@ -1,0 +1,392 @@
+diff -ru a/src/ARM.cpp b/src/ARM.cpp
+--- a/src/ARM.cpp	2026-12-24 21:49:45.663141949 +0000
++++ b/src/ARM.cpp	2026-12-24 21:49:45.776444197 +0000
+@@ -606,6 +606,14 @@
+                 TriggerIRQ();
+         }*/
+         if (IRQ) TriggerIRQ();
++        else if (IdleLoop && NDS::ARM9Timestamp + Cycles < NDS::ARM9Target)
++        {
++            NDS::ARM9Timestamp = NDS::ARM9Target;
++            Cycles = 0;
++            IdleLoop = 0;
++            break;
++        }
++        IdleLoop = 0;
+ 
+         NDS::ARM9Timestamp += Cycles;
+         Cycles = 0;
+@@ -751,6 +759,14 @@
+                 TriggerIRQ();
+         }*/
+         if (IRQ) TriggerIRQ();
++        else if (IdleLoop && NDS::ARM7Timestamp + Cycles < NDS::ARM7Target)
++        {
++            NDS::ARM7Timestamp = NDS::ARM7Target;
++            Cycles = 0;
++            IdleLoop = 0;
++            break;
++        }
++        IdleLoop = 0;
+ 
+         NDS::ARM7Timestamp += Cycles;
+         Cycles = 0;
+diff -ru a/src/ARM.h b/src/ARM.h
+--- a/src/ARM.h	2026-12-24 21:49:45.663223010 +0000
++++ b/src/ARM.h	2026-12-24 21:49:45.776507237 +0000
+@@ -20,6 +20,7 @@
+ #define ARM_H
+ 
+ #include <algorithm>
++#include <string.h>
+ 
+ #include "types.h"
+ #include "NDS.h"
+@@ -147,6 +148,40 @@
+ 
+     u32 ExceptionBase;
+ 
++    // Idle loop detection for the interpreter: a short loop that comes back to the same branch
++    // with the same registers, without any write or any read with side effects, can only be
++    // waiting for an event. The rest of the time slice is skipped, like the JIT does.
++    bool SideEffects = true;
++    u32 LoopAddr = 0xFFFFFFFF;
++    u32 LoopRegs[16]; // R0-R14, CPSR
++
++    void TrackRead(u32 addr)
++    {
++        // FIFOs, card data and wifi change when they are read
++        if (addr >= 0x04001000) SideEffects = true;
++    }
++
++    void CheckIdleLoop(s32 offset)
++    {
++        if (offset >= 0 || offset < -48) return;
++
++        if (!SideEffects)
++        {
++            if (LoopAddr == R[15] && LoopRegs[15] == CPSR && !memcmp(LoopRegs, R, 15*4))
++            {
++                IdleLoop = 1;
++                return;
++            }
++            LoopAddr = R[15];
++            memcpy(LoopRegs, R, 15*4);
++            LoopRegs[15] = CPSR;
++        }
++        else
++            LoopAddr = 0xFFFFFFFF;
++
++        SideEffects = false;
++    }
++
+     NDS::MemRegion CodeMem;
+ 
+ #ifdef JIT_ENABLED
+@@ -321,16 +356,27 @@
+ 
+     u16 CodeRead16(u32 addr)
+     {
++        switch (addr & 0xFF800000)
++        {
++        case 0x02000000: return *(u16*)&NDS::MainRAM[addr & NDS::MainRAMMask];
++        case 0x03800000: return *(u16*)&NDS::ARM7WRAM[addr & (NDS::ARM7WRAMSize - 1)];
++        }
+         return BusRead16(addr);
+     }
+ 
+     u32 CodeRead32(u32 addr)
+     {
++        switch (addr & 0xFF800000)
++        {
++        case 0x02000000: return *(u32*)&NDS::MainRAM[addr & NDS::MainRAMMask];
++        case 0x03800000: return *(u32*)&NDS::ARM7WRAM[addr & (NDS::ARM7WRAMSize - 1)];
++        }
+         return BusRead32(addr);
+     }
+ 
+     void DataRead8(u32 addr, u32* val)
+     {
++        TrackRead(addr);
+         *val = BusRead8(addr);
+         DataRegion = addr;
+         DataCycles = NDS::ARM7MemTimings[addr >> 15][0];
+@@ -340,6 +386,7 @@
+     {
+         addr &= ~1;
+ 
++        TrackRead(addr);
+         *val = BusRead16(addr);
+         DataRegion = addr;
+         DataCycles = NDS::ARM7MemTimings[addr >> 15][0];
+@@ -349,6 +396,7 @@
+     {
+         addr &= ~3;
+ 
++        TrackRead(addr);
+         *val = BusRead32(addr);
+         DataRegion = addr;
+         DataCycles = NDS::ARM7MemTimings[addr >> 15][2];
+@@ -358,12 +406,14 @@
+     {
+         addr &= ~3;
+ 
++        TrackRead(addr);
+         *val = BusRead32(addr);
+         DataCycles += NDS::ARM7MemTimings[addr >> 15][3];
+     }
+ 
+     void DataWrite8(u32 addr, u8 val)
+     {
++        SideEffects = true;
+         BusWrite8(addr, val);
+         DataRegion = addr;
+         DataCycles = NDS::ARM7MemTimings[addr >> 15][0];
+@@ -373,6 +423,7 @@
+     {
+         addr &= ~1;
+ 
++        SideEffects = true;
+         BusWrite16(addr, val);
+         DataRegion = addr;
+         DataCycles = NDS::ARM7MemTimings[addr >> 15][0];
+@@ -382,6 +433,7 @@
+     {
+         addr &= ~3;
+ 
++        SideEffects = true;
+         BusWrite32(addr, val);
+         DataRegion = addr;
+         DataCycles = NDS::ARM7MemTimings[addr >> 15][2];
+@@ -391,6 +443,7 @@
+     {
+         addr &= ~3;
+ 
++        SideEffects = true;
+         BusWrite32(addr, val);
+         DataCycles += NDS::ARM7MemTimings[addr >> 15][3];
+     }
+diff -ru a/src/ARMInterpreter_Branch.cpp b/src/ARMInterpreter_Branch.cpp
+--- a/src/ARMInterpreter_Branch.cpp	2026-12-24 21:49:45.663778293 +0000
++++ b/src/ARMInterpreter_Branch.cpp	2026-12-24 21:49:45.776576950 +0000
+@@ -27,6 +27,7 @@
+ void A_B(ARM* cpu)
+ {
+     s32 offset = (s32)(cpu->CurInstr << 8) >> 6;
++    cpu->CheckIdleLoop(offset);
+     cpu->JumpTo(cpu->R[15] + offset);
+ }
+ 
+@@ -64,6 +65,7 @@
+     if (cpu->CheckCondition((cpu->CurInstr >> 8) & 0xF))
+     {
+         s32 offset = (s32)(cpu->CurInstr << 24) >> 23;
++        cpu->CheckIdleLoop(offset);
+         cpu->JumpTo(cpu->R[15] + offset + 1);
+     }
+     else
+@@ -91,6 +93,7 @@
+ void T_B(ARM* cpu)
+ {
+     s32 offset = (s32)((cpu->CurInstr & 0x7FF) << 21) >> 20;
++    cpu->CheckIdleLoop(offset);
+     cpu->JumpTo(cpu->R[15] + offset + 1);
+ }
+ 
+diff -ru a/src/CP15.cpp b/src/CP15.cpp
+--- a/src/CP15.cpp	2026-12-24 21:49:45.666135878 +0000
++++ b/src/CP15.cpp	2026-12-24 21:49:45.781340151 +0000
+@@ -781,6 +781,7 @@
+         return;
+     }
+ 
++    TrackRead(addr);
+     *val = BusRead8(addr);
+     DataCycles = MemTimings[addr >> 12][1];
+ }
+@@ -804,6 +805,7 @@
+         return;
+     }
+ 
++    TrackRead(addr);
+     *val = BusRead16(addr);
+     DataCycles = MemTimings[addr >> 12][1];
+ }
+@@ -833,6 +835,7 @@
+         return;
+     }
+ 
++    TrackRead(addr);
+     *val = BusRead32(addr);
+     DataCycles = MemTimings[addr >> 12][2];
+ }
+@@ -854,12 +857,14 @@
+         return;
+     }
+ 
++    TrackRead(addr);
+     *val = BusRead32(addr);
+     DataCycles += MemTimings[addr >> 12][3];
+ }
+ 
+ void ARMv5::DataWrite8(u32 addr, u8 val)
+ {
++    SideEffects = true;
+     DataRegion = addr;
+ 
+     if (addr < ITCMSize)
+@@ -884,6 +889,7 @@
+ 
+ void ARMv5::DataWrite16(u32 addr, u16 val)
+ {
++    SideEffects = true;
+     DataRegion = addr;
+ 
+     addr &= ~1;
+@@ -910,6 +916,7 @@
+ 
+ void ARMv5::DataWrite32(u32 addr, u32 val)
+ {
++    SideEffects = true;
+     /*if (!(PU_Map[addr>>12] & 0x02))
+     {printf("addr %08X wr very bad\n", addr);
+         DataAbort();
+@@ -942,6 +949,7 @@
+ 
+ void ARMv5::DataWrite32S(u32 addr, u32 val)
+ {
++    SideEffects = true;
+     addr &= ~3;
+ 
+     if (addr < ITCMSize)
+diff -ru a/src/GPU.cpp b/src/GPU.cpp
+--- a/src/GPU.cpp	2026-12-24 21:49:45.670095638 +0000
++++ b/src/GPU.cpp	2026-12-24 21:49:45.782306428 +0000
+@@ -1012,8 +1012,29 @@
+     StartScanline(0);
+ }
+ 
++int FrameSkip = 0;
++bool SkipDrawing = false;
++static int SinceCapture = 0;
++
++// Display capture writes to VRAM, where the game can read it back: those frames are always drawn
++static bool Capturing()
++{
++    return (GPU2D_A.CaptureCnt & (1<<31)) || SinceCapture < 4;
++}
++
++bool SkipNextFrame()
++{
++    return FrameSkip == 2 && !Capturing();
++}
++
+ void StartHBlank(u32 line)
+ {
++    if (line == 0)
++    {
++        SinceCapture = (GPU2D_A.CaptureCnt & (1<<31)) ? 0 : SinceCapture + (SinceCapture < 4);
++        SkipDrawing = FrameSkip && !Capturing();
++    }
++
+     DispStat[0] |= (1<<1);
+     DispStat[1] |= (1<<1);
+ 
+diff -ru a/src/GPU.h b/src/GPU.h
+--- a/src/GPU.h	2026-12-24 21:49:45.670231539 +0000
++++ b/src/GPU.h	2026-12-24 21:49:45.782334526 +0000
+@@ -80,6 +80,12 @@
+ extern u8* VRAMPtr_BOBJ[0x8];
+ 
+ extern int FrontBuffer;
++
++// Fast forward: 0 draws everything, 1 skips drawing this frame, 2 also skips what is
++// prepared for the next one (3D scene, sprites of line 0)
++extern int FrameSkip;
++extern bool SkipDrawing; // this frame, decided at its first line
++bool SkipNextFrame();
+ extern u32* Framebuffer[2][2];
+ 
+ extern GPU2D::Unit GPU2D_A;
+diff -ru a/src/GPU2D_Soft.cpp b/src/GPU2D_Soft.cpp
+--- a/src/GPU2D_Soft.cpp	2026-12-24 21:49:45.670695712 +0000
++++ b/src/GPU2D_Soft.cpp	2026-12-24 21:49:45.782383335 +0000
+@@ -210,6 +210,12 @@
+     if (line == 0 && CurUnit->CaptureCnt & (1 << 31) && !forceblank)
+         CurUnit->CaptureLatch = true;
+ 
++    if (GPU::SkipDrawing)
++    {
++        if (!forceblank) CurUnit->UpdateMosaicCounters(line);
++        return;
++    }
++
+     if (CurUnit->Num == 0)
+     {
+         if (!GPU3D::CurrentRenderer->Accelerated)
+@@ -1676,6 +1682,8 @@
+         GPU::MakeVRAMFlat_BOBJCoherent(objDirty);
+     }
+ 
++    if (line ? GPU::SkipDrawing : GPU::SkipNextFrame()) return;
++
+     NumSprites[CurUnit->Num] = 0;
+     memset(OBJLine[CurUnit->Num], 0, 256*4);
+     memset(OBJWindow[CurUnit->Num], 0, 256);
+diff -ru a/src/GPU3D_Soft.cpp b/src/GPU3D_Soft.cpp
+--- a/src/GPU3D_Soft.cpp	2026-12-24 21:49:45.672202879 +0000
++++ b/src/GPU3D_Soft.cpp	2026-12-24 21:49:45.783177360 +0000
+@@ -1657,12 +1657,17 @@
+     bool textureChanged = GPU::MakeVRAMFlat_TextureCoherent(textureDirty);
+     bool texPalChanged = GPU::MakeVRAMFlat_TexPalCoherent(texPalDirty);
+ 
+-    FrameIdentical = !(textureChanged || texPalChanged) && RenderFrameIdentical;
++    FrameIdentical = !(textureChanged || texPalChanged) && RenderFrameIdentical && !FrameSkipped;
++    FrameSkipped = false;
+ 
+     if (RenderThreadRunning.load(std::memory_order_relaxed))
+     {
+         Platform::Semaphore_Post(Sema_RenderStart);
+     }
++    else if (!FrameIdentical && GPU::SkipNextFrame())
++    {
++        FrameSkipped = true;
++    }
+     else if (!FrameIdentical)
+     {
+         ClearBuffers();
+diff -ru a/src/GPU3D_Soft.h b/src/GPU3D_Soft.h
+--- a/src/GPU3D_Soft.h	2026-12-24 21:49:45.672292639 +0000
++++ b/src/GPU3D_Soft.h	2026-12-24 21:49:45.783212834 +0000
+@@ -502,6 +502,7 @@
+     bool Enabled;
+ 
+     bool FrameIdentical;
++    bool FrameSkipped = false;
+ 
+     // threading
+ 
+diff -ru a/src/libretro/libretro.cpp b/src/libretro/libretro.cpp
+--- a/src/libretro/libretro.cpp	2026-12-24 21:49:45.732677292 +0000
++++ b/src/libretro/libretro.cpp	2026-12-24 21:49:45.850476044 +0000
+@@ -721,6 +721,11 @@
+ #endif
+ }
+ 
++extern "C" void melonds_frameskip(int mode)
++{
++   GPU::FrameSkip = mode;
++}
++
+ void retro_run(void)
+ {
+    update_input(&input_state);
+@@ -764,7 +769,7 @@
+ 
+    if (current_renderer != CurrentRenderer::None) NDS::RunFrame();
+ 
+-   render_frame();
++   if (!GPU::FrameSkip || current_renderer == CurrentRenderer::None) render_frame();
+ 
+    audio_callback();
+ 

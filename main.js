@@ -91,7 +91,7 @@ function registerIpc() {
       fs.writeFileSync(r.filePath, png);
       return nom;
     }
-    const d = path.join(app.getPath('pictures'), 'Virtual GBA DS');
+    const d = path.join(app.getPath('pictures'), 'Virtual GBA NDS');
     fs.mkdirSync(d, { recursive: true });
     fs.writeFileSync(path.join(d, nom), png);
     return path.join(d, nom);
@@ -116,7 +116,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 520,
     backgroundColor: process.env.EDNID_THEME === 'light' ? '#f3f3f7' : '#0f1117',
-    title: 'Virtual GBA / DS',
+    title: 'Virtual GBA / NDS',
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
@@ -143,6 +143,9 @@ function createWindow() {
   win.webContents.on('render-process-gone', () => { pret = true; });
   ipcMain.on('ferme', fermer);
 }
+
+// Le logiciel s'appelait « Virtual GBA DS » : jeux et sauvegardes restent dans ce dossier
+if (!TELEPHONE && app.getPath('userData') === path.join(app.getPath('appData'), app.getName())) app.setPath('userData', path.join(app.getPath('appData'), 'Virtual GBA DS'));
 
 const seul = app.requestSingleInstanceLock();
 if (!seul) app.quit();

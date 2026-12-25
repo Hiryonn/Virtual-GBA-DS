@@ -46,6 +46,14 @@ async function essai(w) {
     await attendre(500);
     w.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Right' });
     await photo('2-' + c);
+    // Accéléré : autant d'images montrées qu'à vitesse normale, jamais moins
+    w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Space' });
+    await attendre(500);
+    const v1 = (await etat()).vues;
+    await attendre(2000);
+    const v2 = (await etat()).vues;
+    w.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Space' });
+    verifier(c + ' accéléré', (v2 - v1) / 2 > 45, `${((v2 - v1) / 2).toFixed(0)} i/s`);
     w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     w.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
     await attendre(700);
