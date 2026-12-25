@@ -1,7 +1,7 @@
 {
   "name": "virtual-gba-ds",
   "productName": "Virtual GBA NDS",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Joue à tes jeux Game Boy, Game Boy Color, Game Boy Advance et Nintendo DS.",
   "main": "main.js",
   "author": "Ednid Factory",

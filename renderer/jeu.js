@@ -133,14 +133,14 @@ const Jeu = (() => {
   }
 
   /* -------------------------------------------- Ouvrir -------------------------------------------- */
-  async function lireCartouche(id, taille, avancement) {
-    const rom = new Uint8Array(taille);
+  // Chaque morceau va droit dans la mémoire du moteur : la page ne garde jamais le jeu entier
+  async function lireCartouche(p, taille, avancement) {
     const pas = 4 * MO;
     for (let d = 0; d < taille; d += pas) {
-      rom.set(await api.morceau(id, d, Math.min(pas, taille - d)), d);
+      const octets = await api.morceau(p.id, d, Math.min(pas, taille - d));
+      await demander(p, 'morceau', { debut: d, octets });
       avancement(Math.min(1, (d + pas) / taille));
     }
-    return rom;
   }
 
   async function jouer(id) {
@@ -163,12 +163,14 @@ const Jeu = (() => {
     try {
       const o = await api.ouvrirJeu(id);
       const etat = o.reprise ? await api.lireEtat(id, 'auto') : null;
-      const [rom, wasm] = await Promise.all([lireCartouche(id, o.taille, (v) => o.taille > 16 * MO && toast(`Ouverture du jeu… ${Math.round(v * 100)} %`)), api.moteur(moteur)]);
+      const wasm = await api.moteur(moteur);
       p.ouvrier = new Worker('console.js');
       p.ouvrier.onmessage = (e) => recevoir(p, e.data);
       p.ouvrier.onerror = (e) => recevoir(p, { t: 'erreur', message: `Le jeu n'a pas pu démarrer : ${e.message || 'moteur illisible'}` });
       J = p;
-      Object.assign(p, await demander(p, 'charger', { moteur, wasm, rom: rom.buffer, ext: o.ext, sauvegarde: o.sauvegarde, etat }, [rom.buffer]));
+      await demander(p, 'preparer', { moteur, wasm, taille: o.taille });
+      await lireCartouche(p, o.taille, (v) => o.taille > 16 * MO && toast(`Ouverture du jeu… ${Math.round(v * 100)} %`));
+      Object.assign(p, await demander(p, 'charger', { ext: o.ext, sauvegarde: o.sauvegarde, etat }));
       Commandes.creerTactile($('#tactile'), fiche.console, () => S.reglages.vibrations);
       await ouvrirSon(p);
       reprendre();

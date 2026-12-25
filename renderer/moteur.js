@@ -155,18 +155,33 @@
       }
     }
 
-    // rom : Uint8Array. sauvegarde : Uint8Array ou null (pile de la cartouche)
+    // Place du jeu dans la mémoire du moteur. La remplir morceau par morceau (remplir) évite de garder
+    // une deuxième copie à côté : un jeu de 512 Mo en demande déjà beaucoup à un téléphone.
+    reserver(octets) {
+      const { M } = this;
+      // melonDS joue directement dans cette mémoire si sa taille est une puissance de 2, comme une vraie
+      // cartouche ; sinon il en fait une copie, et un jeu de 512 Mo ne tient plus (outils/*.patch).
+      let taille = octets;
+      if (this.nom === 'melonds') for (taille = 512; taille < octets; ) taille *= 2;
+      const p = M._malloc(taille); // gardé : le moteur relit la cartouche à la réinitialisation
+      if (!p) throw new Error("Il n'y a pas assez de mémoire libre pour ouvrir ce jeu.");
+      M.HEAPU8.fill(0, p + octets, p + taille);
+      this.rom = { p, taille };
+    }
+
+    remplir(debut, octets) {
+      this.M.HEAPU8.set(octets, this.rom.p + debut);
+    }
+
+    // rom : Uint8Array, ou null si elle est déjà en place. sauvegarde : Uint8Array ou null (pile de la cartouche)
     charger(rom, extension, sauvegarde) {
       const { M } = this;
       if (this.nom === 'melonds' && sauvegarde) M.FS.writeFile('/parties/jeu.sav', sauvegarde);
-      // melonDS joue directement dans cette mémoire si sa taille est une puissance de 2, comme une vraie
-      // cartouche ; sinon il en fait une copie, et un jeu de 512 Mo ne tient plus (outils/*.patch).
-      let taille = rom.length;
-      if (this.nom === 'melonds') for (taille = 512; taille < rom.length; ) taille *= 2;
-      const p = M._malloc(taille); // gardé : le moteur relit la cartouche à la réinitialisation
-      if (!p) throw new Error("Il n'y a pas assez de mémoire libre pour ouvrir ce jeu.");
-      M.HEAPU8.set(rom, p);
-      M.HEAPU8.fill(0, p + rom.length, p + taille);
+      if (rom) {
+        this.reserver(rom.length);
+        this.remplir(0, rom);
+      }
+      const { p, taille } = this.rom;
       const info = M._malloc(16);
       M.HEAPU32.set([this.texte('/jeu.' + extension), p, taille, 0], info >> 2);
       const ok = M._retro_load_game(info) & 1;

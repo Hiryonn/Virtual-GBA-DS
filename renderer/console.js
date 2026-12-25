@@ -131,10 +131,18 @@ setInterval(() => marche && surveiller(false), 1000);
 /* ------------------------------------ Messages ------------------------------------ */
 const repondre = (d, donnees) => postMessage({ t: 'reponse', n: d.n, donnees });
 const actions = {
-  async charger(d) {
+  async preparer(d) {
     importScripts(`../moteurs/${d.moteur}.js`);
     m = await EdnidMoteur.Moteur.creer(d.moteur, d.moteur === 'mgba' ? MoteurMGBA : MoteurMelonDS, d.wasm);
-    m.charger(new Uint8Array(d.rom), d.ext, d.sauvegarde);
+    m.reserver(d.taille);
+    repondre(d);
+  },
+  morceau(d) {
+    m.remplir(d.debut, d.octets);
+    repondre(d);
+  },
+  async charger(d) {
+    m.charger(null, d.ext, d.sauvegarde);
     m.avancer(); // la mémoire de sauvegarde n'existe qu'après la première image
     m.prendreSon();
     gardee = vue = m.lireSauvegarde();
@@ -189,7 +197,7 @@ const actions = {
   },
 };
 // Les pannes internes d'un moteur (« Aborted… ») ne disent rien au joueur
-const enClair = (err) => (err instanceof WebAssembly.RuntimeError || err instanceof RangeError ? "Le moteur n'a pas réussi à lire ce jeu. Le fichier est peut-être abîmé, ou la mémoire libre insuffisante." : err.message || String(err));
+const enClair = (err) => (err instanceof WebAssembly.RuntimeError || err instanceof RangeError ? "Le moteur n'a pas réussi à lire ce jeu. Le fichier est peut-être abîmé, ou la mémoire libre insuffisante. (Détail : " + String(err.message).slice(0, 120) + ')' : err.message || String(err));
 onmessage = async (e) => {
   try {
     await actions[e.data.t](e.data);
