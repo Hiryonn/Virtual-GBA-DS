@@ -6,6 +6,7 @@ Aucun jeu ni BIOS n'est fourni. Ajoute les copies de tes propres cartouches (`.g
 
 - Bibliothèque : fichiers ou dossiers suivis, recherche, temps de jeu, dernière image de chaque jeu
 - Reprise automatique là où le jeu s'est arrêté, et 4 sauvegardes rapides par jeu
+- Partie partagée entre PC, Mac et téléphone avec le compte Ednid (sauvegarde et reprise exacte) ; si deux appareils ont avancé chacun de leur côté, les deux parties sont gardées et tu choisis
 - Sauvegardes de cartouche au format `.sav`, à importer ou exporter
 - Clavier, manette et boutons à l'écran ; toutes les touches se changent
 - Vitesse accélérée, captures d'écran, écrans DS disposés de cinq façons, stylet à la souris ou au doigt
@@ -22,12 +23,14 @@ Pas encore : échanges et combats entre deux consoles, micro de la DS, codes de 
 | --- | --- |
 | `src/cartouches.js` | reconnaît les fichiers de jeu, lit les `.zip` et les icônes DS |
 | `src/bibliotheque.js` | bibliothèque, réglages et sauvegardes sur le disque |
+| `src/synchro.js` | partage des parties en ligne, dans l'espace privé « saves » créé par `supabase/atelier.sql` d'`ednid-factory` |
+| `src/ouverture.js` | jeu demandé par ROM Library |
 | `renderer/moteur.js` | pilote d'un moteur libretro en WebAssembly |
 | `renderer/console.js` | Worker où tourne le jeu ; `son.js` est la sortie audio |
 | `renderer/jeu.js`, `commandes.js`, `app.js` | écran de jeu, commandes, bibliothèque et réglages |
 | `moteurs/` | mGBA et melonDS compilés par `outils/compiler-moteurs.sh` |
 
-Tests : `npm test`, puis avec tes propres jeux d'essai `node test/moteurs.js`, `node test/sauvegardes.js` et `electron test/captures.js`.
+Tests : `npm test`, puis avec tes propres jeux d'essai `node test/moteurs.js`, `node test/sauvegardes.js` `electron test/captures.js` et `node test/deux-appareils.js` (le logiciel ouvert deux fois, avec un faux serveur).
 
 ## Licences
 

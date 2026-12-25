@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-/* global EdnidUI, EdnidWhatsNew, Commandes, Jeu */
+/* global EdnidUI, EdnidWhatsNew, Commandes, Jeu, Synchro */
 const { S, api } = window;
 const { $, esc, toast, confirmer, quand } = window.Outils;
 const vue = $('#vue');
@@ -40,6 +40,7 @@ function carte(j) {
     <button class="pochette" data-jouer="${j.id}" style="--a:${a};--b:${b}" aria-label="Jouer à ${esc(j.titre)}">
       <span class="cartouche">${j.icone ? '<canvas class="icone-ds" width="32" height="32"></canvas>' : `<b>${esc(j.titre.slice(0, 1).toUpperCase())}</b>`}</span>
       <span class="badge">${NOMS_COURTS[j.console]}</span>
+      ${S.synchro.conflits.includes(j.id) ? '<span class="badge choisir">2 parties</span>' : ''}
       ${j.present ? '<span class="lecture"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg></span>' : '<span class="absent">Fichier introuvable</span>'}
     </button>
     <div class="carte-bas"><div class="carte-texte"><div class="carte-titre" title="${esc(j.titre)}">${esc(j.titre)}</div><div class="carte-info">${j.joue ? duree(j.temps) : 'Jamais lancé'}</div></div>
@@ -125,6 +126,7 @@ function options(id) {
       <button data-option="renommer">Changer le nom</button>
       <button data-option="pochette">Choisir une image</button>
       ${j.pochetteChoisie ? '<button data-option="sans-pochette">Enlever l’image choisie</button>' : ''}
+      ${S.reglages.synchro && j.present ? '<button data-option="versions">Sauvegardes en ligne</button>' : ''}
       <button data-option="importer">Importer une sauvegarde (.sav)</button>
       <button data-option="exporter">Exporter la sauvegarde</button>
       ${S.telephone ? '' : '<button data-option="montrer">Ouvrir l’emplacement du fichier</button>'}
@@ -174,7 +176,8 @@ async function option(id, quoi) {
     if (await tenter(api.importer(id))) toast('Sauvegarde importée');
   } else if (quoi === 'exporter') {
     if (await tenter(api.exporter(id))) toast('Sauvegarde exportée');
-  } else if (quoi === 'montrer') tenter(api.montrer(id));
+  } else if (quoi === 'versions') Synchro.versions(id);
+  else if (quoi === 'montrer') tenter(api.montrer(id));
 }
 
 /* ------------------------------------------- Commandes ------------------------------------------- */
@@ -228,6 +231,10 @@ function vueReglages() {
       ${ligne('Vitesse accélérée', '', choix('acceleration', { 2: '× 2', 3: '× 3', 4: '× 4', 6: '× 6' }))}
       ${ligne('Reprise automatique', 'Le jeu se rouvre exactement là où tu l’as quitté.', coche('reprise'))}
     </div>
+    <h2 class="section-title">Sauvegardes en ligne</h2><div class="panel">
+      ${ligne('Partager entre mes appareils', 'Ta partie te suit entre PC, Mac et téléphone, avec ton compte Ednid. Les emplacements 1 à 4 et les jeux restent sur chaque appareil.', coche('synchro'))}
+      <div class="reglage"><span id="bilanSynchro" class="muted">${esc(Synchro.resume())}</span><button class="btn petit-btn" data-action="synchroniser">Synchroniser</button></div>
+    </div>
     <h2 class="section-title">Dossiers de jeux</h2><div class="panel">
       ${S.dossiers.map((d) => `<div class="reglage"><span class="chemin">${esc(d)}</span><button class="btn petit-btn" data-oublier="${esc(d)}">Enlever</button></div>`).join('') || '<p class="muted">Aucun dossier suivi.</p>'}
       <button class="btn" data-action="dossier">Ajouter un dossier</button>
@@ -273,6 +280,7 @@ document.addEventListener('click', (e) => {
     if (a !== 'touches-origine') fermerModale();
     if (a === 'fichiers') ajouterFichiers();
     if (a === 'dossier') ajouterDossier();
+    if (a === 'synchroniser') Synchro.enFond();
     if (a === 'touches-origine') regler({ clavier: {}, manette: {} }).then(vueTouches);
   } else if (e.target.classList.contains('voile') && !e.target.dataset.question) fermerModale();
 });
@@ -304,6 +312,24 @@ api.surFermeture(async () => {
   await Jeu.quitter().catch(() => {});
   api.ferme();
 });
+api.surSynchro((b) => {
+  const avant = S.synchro.conflits.join();
+  S.synchro = b;
+  if (S.page === 'reglages' && $('#bilanSynchro')) $('#bilanSynchro').textContent = Synchro.resume();
+  if (S.page === 'biblio' && avant !== b.conflits.join() && !Jeu.enCours) afficher();
+});
+
+// Jeu demandé par ROM Library. La partie en cours est enregistrée comme à la fermeture avant de changer de jeu.
+async function ouvrirDemande() {
+  const r = await tenter(api.demande());
+  if (!r) return;
+  while (Jeu.occupe && !Jeu.enCours) await new Promise((f) => setTimeout(f, 200)); // un jeu est en train de s'ouvrir
+  if (Jeu.enCours && Jeu.enCours.id === r.id) return;
+  await Jeu.quitter();
+  majBiblio(r);
+  Jeu.jouer(r.id);
+}
+api.surDemande(ouvrirDemande);
 
 /* -------------------------------------------- Démarrage -------------------------------------------- */
 (async () => {
@@ -316,5 +342,7 @@ api.surFermeture(async () => {
   if (window.ednid) window.ednid.resume(null).catch(() => {});
   const r = S.dossiers.length ? await tenter(api.actualiser()) : null; // nouveaux jeux dans les dossiers suivis
   if (r && !Jeu.enCours) majBiblio(r);
+  await ouvrirDemande();
+  Synchro.enFond();
 })();
 })();

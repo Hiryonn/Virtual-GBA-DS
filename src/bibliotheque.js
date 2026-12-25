@@ -4,6 +4,8 @@
 //   parties/<jeu>/auto.etat      là où le jeu s'est arrêté
 //   parties/<jeu>/1.etat … 4.etat, avec 1.png … 4.png
 //   parties/<jeu>/pochette.png   dernière image du jeu, ou image choisie
+//   parties/<jeu>/synchro.json   version en ligne d'où vient la partie (src/synchro.js)
+//   *.ancien                     ce que la dernière écriture a remplacé
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -16,6 +18,7 @@ const REGLAGES = {
   entier: false, // agrandissement par nombres entiers
   ecransDS: 'auto', // auto | dessus | cote | haut | bas
   reprise: true, // reprendre là où le jeu s'est arrêté
+  synchro: true, // partager les sauvegardes entre les appareils du compte
   acceleration: 3,
   tactile: 'auto', // auto | oui | non
   vibrations: true,
@@ -95,7 +98,7 @@ function ajouter(fichiers, { copier = false } = {}) {
         fichier = path.join(base, 'jeux', `${r.id}.${C.extension(f)}`);
         fs.copyFileSync(f, fichier);
       }
-      biblio.jeux[r.id] = { temps: 0, joue: 0, ajoute: Date.now(), ...ancien, ...r, titre: (ancien && ancien.titre) || r.titre, fichier, date: s.mtimeMs, octets: s.size };
+      biblio.jeux[r.id] = { temps: 0, joue: 0, ajoute: Date.now(), ...ancien, ...r, complet: undefined, titre: (ancien && ancien.titre) || r.titre, fichier, date: s.mtimeMs, octets: s.size };
       ajoutes++;
     } catch (e) {
       erreurs.push(`${path.basename(f)} : ${e.message}`);
@@ -135,20 +138,25 @@ function compter(id, secondes) {
 }
 
 /* ------------------------------ Partie en cours ------------------------------ */
+let enJeu = null; // jeu ouvert à l'écran : sa partie n'est jamais remplacée par la synchronisation
 let ouvert = null; // { id, jeu } : évite de relire le .zip à chaque morceau
+const repriseValable = (id) => {
+  const d = dossierDe(id);
+  const auto = path.join(d, 'auto.etat');
+  return fs.existsSync(auto) && dateDe(auto) + 3000 >= dateDe(path.join(d, 'jeu.sav'));
+};
 function ouvrir(id) {
   const j = jeu(id);
   if (!fs.existsSync(j.fichier)) throw new Error("Le fichier du jeu est introuvable. Il a peut-être été déplacé.");
   const d = dossierDe(id);
   ouvert = { id, jeu: C.ouvrir(j.fichier) };
   const sav = path.join(d, 'jeu.sav');
-  const auto = path.join(d, 'auto.etat');
   return {
     taille: ouvert.jeu.taille,
     ext: j.console === 'gbc' ? 'gbc' : ouvert.jeu.ext,
     sauvegarde: fs.existsSync(sav) ? fs.readFileSync(sav) : null,
     // Une sauvegarde plus récente (importée, par exemple) l'emporte sur la reprise automatique
-    reprise: reglages.reprise && fs.existsSync(auto) && dateDe(auto) + 3000 >= dateDe(sav),
+    reprise: reglages.reprise && repriseValable(id),
   };
 }
 function morceau(id, debut, n) {
@@ -156,6 +164,18 @@ function morceau(id, debut, n) {
   return ouvert.jeu.lire(debut, n);
 }
 const fermer = () => { ouvert = null; };
+// Empreinte du fichier entier (id n'en lit que le début et la fin), calculée une fois par jeu
+async function completer(id) {
+  const j = jeu(id);
+  if (!j.complet) {
+    const { fichier, date } = j;
+    const e = await C.empreinteComplete(fichier);
+    if (biblio.jeux[id] !== j || j.date !== date) return completer(id); // fichier changé entre-temps
+    j.complet = e;
+    garder();
+  }
+  return j.complet;
+}
 
 function ecrireSauvegarde(id, donnees) {
   if (!donnees || !donnees.length) return;
@@ -208,6 +228,40 @@ function choisirPochette(id, url) {
   garder();
 }
 
+/* ----------------------------- Partie à synchroniser ----------------------------- */
+const FICHIERS = ['jeu.sav', 'auto.etat'];
+// Change dès que la sauvegarde ou la reprise change ; vide s'il n'y a rien
+function datesPartie(id) {
+  const s = FICHIERS.map((n) => fs.statSync(path.join(dossierDe(id), n), { throwIfNoEntry: false }));
+  return s.some(Boolean) ? s.map((x) => (x ? `${Math.round(x.mtimeMs)}/${x.size}` : '-')).join(' ') : '';
+}
+function lirePartie(id) {
+  const lire = (n) => {
+    const f = path.join(dossierDe(id), n);
+    return fs.existsSync(f) ? fs.readFileSync(f) : null;
+  };
+  const [sav, auto] = FICHIERS.map((n) => path.join(dossierDe(id), n));
+  return { sav: lire('jeu.sav'), etat: repriseValable(id) ? lire('auto.etat') : null, image: jeu(id).pochetteChoisie ? null : lire('pochette.png'), date: Math.max(dateDe(sav), dateDe(auto)) };
+}
+function poserPartie(id, { sav, etat, image }) {
+  const poser = (n, d) => {
+    const f = path.join(dossierDe(id), n);
+    if (d) ecrire(f, d, true);
+    else if (fs.existsSync(f)) fs.renameSync(f, f + '.ancien');
+  };
+  poser('jeu.sav', sav);
+  poser('auto.etat', etat);
+  if (image && !jeu(id).pochetteChoisie) ecrire(path.join(dossierDe(id), 'pochette.png'), image);
+}
+function synchro(id) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dossierDe(id), 'synchro.json'), 'utf8'));
+  } catch {
+    return null; // jamais synchronisé
+  }
+}
+const noterSynchro = (id, memo) => ecrire(path.join(dossierDe(id), 'synchro.json'), JSON.stringify(memo));
+
 /* --------------------------------- Réglages --------------------------------- */
 function regler(patch) {
   for (const k of Object.keys(REGLAGES)) if (patch && Object.prototype.hasOwnProperty.call(patch, k)) reglages[k] = patch[k];
@@ -218,5 +272,6 @@ function regler(patch) {
 module.exports = {
   init, lister, jeu, ajouter, ajouterDossier, actualiser, oublierDossier, retirer, renommer, compter,
   ouvrir, morceau, fermer, ecrireSauvegarde, lireSauvegarde, importerSauvegarde, ecrireEtat, lireEtat, etats, pochette, choisirPochette,
-  regler, get reglages() { return reglages; },
+  datesPartie, lirePartie, poserPartie, synchro, noterSynchro, completer,
+  regler, get reglages() { return reglages; }, get enJeu() { return enJeu; }, set enJeu(id) { enJeu = id; },
 };

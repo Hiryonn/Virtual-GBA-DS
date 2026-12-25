@@ -1,6 +1,6 @@
 // Le jeu en cours : écran, son, sauvegardes et menu de pause. Le moteur tourne dans console.js (Worker).
 'use strict';
-/* global Commandes */
+/* global Commandes, Synchro */
 const Jeu = (() => {
   const { S, api } = window;
   const { $, esc, toast, confirmer, quand } = window.Outils;
@@ -148,6 +148,11 @@ const Jeu = (() => {
     const fiche = S.jeux.find((j) => j.id === id);
     if (!fiche) return;
     ouvrant = true;
+    const pret = await Synchro.avant(fiche).catch(() => true);
+    if (!pret) {
+      ouvrant = false;
+      return;
+    }
     const ds = fiche.console === 'ds';
     const moteur = ds ? 'melonds' : 'mgba';
     const toiles = [$('#ecran1'), ...(ds ? [$('#ecran2')] : [])];
@@ -174,8 +179,8 @@ const Jeu = (() => {
       Commandes.creerTactile($('#tactile'), fiche.console, () => S.reglages.vibrations);
       await ouvrirSon(p);
       reprendre();
-      toast(p.repris ? 'Reprise là où tu t’étais arrêté' : '', false, 2500);
-      if (!p.repris) $('#toast').classList.add('hidden');
+      const message = pret.message || (p.repris ? 'Reprise là où tu t’étais arrêté' : '');
+      toast(message, false, pret.message ? 5000 : 2500);
       p.garde = setInterval(() => !p.enPause && garderReprise(p), 60000);
       if (window.ednid) window.ednid.presence({ details: fiche.titre, state: NOMS_CONSOLE[fiche.console] }).catch(() => {});
     } catch (e) {
@@ -452,8 +457,10 @@ const Jeu = (() => {
     if (!document.hidden || !J || J.enPause || !S.telephone) return;
     const p = J;
     await ouvrirMenu();
-    if (J === p) garderReprise(p).catch(() => {});
+    if (J !== p) return;
+    await garderReprise(p).catch(() => {});
+    Synchro.envoyer(p.id); // Android peut arrêter le logiciel : la partie part tout de suite
   });
 
-  return { jouer, quitter, retour, disposer, volume, NOMS_CONSOLE, DISPOSITIONS, get enCours() { return J; } };
+  return { jouer, quitter, retour, disposer, volume, NOMS_CONSOLE, DISPOSITIONS, get enCours() { return J; }, get occupe() { return !!J || ouvrant; } };
 })();

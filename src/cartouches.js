@@ -74,6 +74,19 @@ function empreinte(jeu) {
   return h.digest('hex').slice(0, 20);
 }
 
+// Empreinte du jeu entier : elle seule distingue deux versions modifiées dont le début et la fin sont pareils
+async function empreinteComplete(fichier) {
+  const fin = (hexa) => hexa.slice(0, 20);
+  if (extension(fichier) !== 'zip') {
+    if (crypto.empreinteFichier) return fin(await crypto.empreinteFichier('SHA-1', fichier)); // Android : lu hors de la page
+    const h = crypto.createHash('sha1');
+    for await (const d of fs.createReadStream(fichier, { highWaterMark: MO })) h.update(d);
+    return fin(h.digest('hex'));
+  }
+  const jeu = ouvrir(fichier);
+  return fin(crypto.createHash('sha1').update(jeu.lire(0, jeu.taille)).digest('hex'));
+}
+
 // « Mon Jeu, The (France) (Rev 1) [!].gba » -> « The Mon Jeu »
 function titreDuFichier(nom) {
   const t = nom.replace(/\.[^.]+$/, '').replace(/\s*[([][^)\]]*[)\]]/g, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
@@ -138,4 +151,4 @@ function chercher(dossier, profondeur = 5) {
   return trouves;
 }
 
-module.exports = { ACCEPTES, CONSOLES, ouvrir, reconnaitre, chercher, titreDuFichier, extension };
+module.exports = { ACCEPTES, CONSOLES, ouvrir, empreinteComplete, reconnaitre, chercher, titreDuFichier, extension };

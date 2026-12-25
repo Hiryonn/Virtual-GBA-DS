@@ -3,15 +3,19 @@ require('./src/ednid-crash').install({ app: 'virtual-gba-ds', electron: require(
 const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const ednidLink = require('./src/ednid-link'); // compte, thème, présence, « Reprendre » (launcher Ednid Factory)
 const B = require('./src/bibliotheque');
 const C = require('./src/cartouches');
+const Synchro = require('./src/synchro'); // sauvegardes partagées entre les appareils du compte
+const Ouverture = require('./src/ouverture'); // jeu demandé par ROM Library
 
 const TELEPHONE = process.platform === 'android';
 const MOTEURS = ['mgba', 'melonds'];
 let win = null;
 let ednid = null;
 let veille = null;
+let demande = null; // { id, fichier } : jeu à ouvrir dès que la page est prête
 
 /* ------------------------------------ IPC ------------------------------------ */
 function registerIpc() {
@@ -24,7 +28,7 @@ function registerIpc() {
     }
   });
 
-  gerer('etat', () => ({ version: app.getVersion(), telephone: TELEPHONE, mac: process.platform === 'darwin', reglages: B.reglages, ...B.lister() }));
+  gerer('etat', () => ({ version: app.getVersion(), telephone: TELEPHONE, mac: process.platform === 'darwin', reglages: B.reglages, synchro: Synchro.bilan, ...B.lister() }));
   gerer('biblio:actualiser', () => ({ ...B.actualiser(), ...B.lister() }));
   gerer('biblio:fichiers', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Ajouter des jeux', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Jeux GB, GBC, GBA et DS', extensions: C.ACCEPTES }] });
@@ -52,13 +56,18 @@ function registerIpc() {
 
   gerer('jeu:ouvrir', (id) => {
     if (veille === null) veille = powerSaveBlocker.start('prevent-display-sleep');
-    return B.ouvrir(id);
+    const o = B.ouvrir(id);
+    B.enJeu = id;
+    return o;
   });
   gerer('jeu:morceau', (id, debut, n) => B.morceau(id, debut, n));
   gerer('jeu:fermer', () => {
     if (veille !== null) powerSaveBlocker.stop(veille);
     veille = null;
     B.fermer();
+    const id = B.enJeu;
+    B.enJeu = null;
+    if (id) Synchro.jeu(id); // envoi en arrière-plan
     return B.lister();
   });
   gerer('jeu:temps', (id, s) => B.compter(id, s));
@@ -70,6 +79,7 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win, { title: 'Importer une sauvegarde', properties: ['openFile'], filters: [{ name: 'Sauvegarde de jeu', extensions: ['sav', 'srm', 'dsv'] }] });
     if (r.canceled || !r.filePaths[0]) return false;
     B.importerSauvegarde(id, r.filePaths[0]);
+    Synchro.jeu(id);
     return true;
   });
   gerer('jeu:exporter', async (id) => {
@@ -80,6 +90,29 @@ function registerIpc() {
     if (r.canceled || !r.filePath) return false;
     fs.writeFileSync(r.filePath, d);
     return true;
+  });
+  // delai : au-delà, on joue sans attendre (la synchronisation continue, sans toucher au jeu ouvert)
+  gerer('synchro:jeu', (id, delai) => Promise.race([Synchro.jeu(id), ...(delai ? [new Promise((r) => setTimeout(r, delai, { etat: 'lente' }))] : [])]));
+  gerer('synchro:tout', () => Synchro.tout());
+  gerer('synchro:versions', (id) => Synchro.versions(id));
+  gerer('synchro:choisir', async (id, version) => {
+    await Synchro.choisir(id, String(version));
+    return B.lister();
+  });
+  gerer('synchro:empreinte', (id) => B.completer(id));
+  gerer('demande', () => {
+    const d = demande;
+    demande = null;
+    if (!d) return null;
+    const jeux = B.lister().jeux;
+    let j = jeux.find((x) => x.present && x.fichier === d.fichier) || jeux.find((x) => x.present && x.id === d.id);
+    if (!j) {
+      const id = C.reconnaitre(d.fichier).id;
+      const r = B.ajouter([d.fichier], { copier: TELEPHONE });
+      if (r.erreurs.length) throw new Error(r.erreurs[0]);
+      j = B.jeu(id);
+    }
+    return { id: j.id, ...B.lister() };
   });
   gerer('jeu:capture', async (id, url) => {
     const png = Buffer.from(String(url).split(',')[1] || '', 'base64');
@@ -101,7 +134,11 @@ function registerIpc() {
     if (!MOTEURS.includes(nom)) throw new Error('Moteur inconnu.');
     return fs.readFileSync(path.join(__dirname, 'moteurs', nom + '.wasm'));
   });
-  gerer('reglages', (patch) => B.regler(patch));
+  gerer('reglages', (patch) => {
+    const r = B.regler(patch);
+    if (patch && 'synchro' in patch) Synchro.tout();
+    return r;
+  });
   gerer('plein-ecran', (v) => win.setFullScreen(v === undefined ? !win.isFullScreen() : !!v));
   gerer('lien', (url) => {
     if (/^https:\/\//i.test(String(url))) shell.openExternal(url);
@@ -141,6 +178,7 @@ function createWindow() {
     setTimeout(fermer, 3000);
   });
   win.webContents.on('render-process-gone', () => { pret = true; });
+  ipcMain.removeAllListeners('ferme');
   ipcMain.on('ferme', fermer);
 }
 
@@ -150,7 +188,11 @@ if (!TELEPHONE && app.getPath('userData') === path.join(app.getPath('appData'), 
 const seul = app.requestSingleInstanceLock();
 if (!seul) app.quit();
 app.on('second-instance', (_e, argv) => {
-  if (!win) return;
+  if (!app.isReady()) return;
+  demande = Ouverture.prendre(app.getPath('userData'), argv) || demande;
+  // Rouvert pendant que la dernière partie finit de partir en ligne
+  if (!win || win.isDestroyed()) createWindow();
+  else if (demande) win.webContents.send('demande');
   if (win.isMinimized()) win.restore();
   win.focus();
   if (ednid) ednid.handleArgv(argv);
@@ -160,8 +202,25 @@ app.whenReady().then(() => {
   if (!seul) return;
   if (process.platform === 'win32') app.setAppUserModelId('com.ednidfactory.virtualgbads');
   B.init(path.join(app.getPath('userData'), 'data'));
+  demande = Ouverture.prendre(app.getPath('userData'), process.argv);
+  const moteurs = {};
+  Synchro.init({
+    bibliotheque: B,
+    compte: () => ednidLink.getAccount(),
+    appareil: TELEPHONE ? 'telephone' : process.platform === 'darwin' ? 'mac' : 'pc',
+    // Une reprise exacte ne se relit que dans le même moteur
+    moteur: (console) => {
+      const nom = console === 'ds' ? 'melonds' : 'mgba';
+      return (moteurs[nom] = moteurs[nom] || crypto.createHash('sha1').update(fs.readFileSync(path.join(__dirname, 'moteurs', nom + '.wasm'))).digest('hex').slice(0, 12));
+    },
+    prevenir: (bilan) => win && !win.isDestroyed() && win.webContents.send('synchro', bilan),
+  });
   registerIpc();
   ednid = ednidLink.bindElectron({ ipcMain, getWindow: () => win, nativeImage });
   createWindow();
 });
-app.on('window-all-closed', () => app.quit());
+// La fenêtre se ferme tout de suite ; le logiciel attend que la dernière partie soit envoyée (20 s au plus)
+app.on('window-all-closed', async () => {
+  if (Synchro.occupee) await Promise.race([Synchro.finir(), new Promise((r) => setTimeout(r, 20000))]);
+  if (!win || win.isDestroyed()) app.quit();
+});

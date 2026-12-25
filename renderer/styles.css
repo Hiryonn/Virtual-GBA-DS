@@ -237,3 +237,14 @@ input[type="range"] { accent-color: var(--accent); width: 180px; }
   .menu-jeu { padding: 10px; }
   .menu-boite { padding: 16px; }
 }
+
+/* Versions en ligne d'une partie (synchro.js) */
+.boite.large { width: min(620px, 100%); }
+.versions { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.versions > p { grid-column: 1 / -1; margin: 0; }
+.version { display: flex; flex-direction: column; }
+.version b { margin-top: 9px; }
+.version .etat-date { margin: 2px 0 9px; }
+.version .btn, .version .actuelle { margin-top: auto; }
+.actuelle { color: var(--accent); font-size: 13px; font-weight: 600; padding: 7px 0; }
+.badge.choisir { left: auto; right: 9px; background: var(--accent); }

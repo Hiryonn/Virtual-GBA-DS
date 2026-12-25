@@ -1,6 +1,6 @@
 // Petites fonctions communes à app.js et jeu.js
 'use strict';
-window.S = { jeux: [], dossiers: [], reglages: {}, page: 'biblio', filtre: 'tous', recherche: '' };
+window.S = { jeux: [], dossiers: [], reglages: {}, page: 'biblio', filtre: 'tous', recherche: '', synchro: { etat: 'attente', date: 0, erreur: '', conflits: [] } };
 window.Outils = (() => {
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

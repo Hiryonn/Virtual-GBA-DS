@@ -74,7 +74,20 @@ try {
   B.importerSauvegarde(r.id, ecrire('x.dsv', Buffer.concat([Buffer.alloc(512, 7), Buffer.alloc(106), Buffer.from('|-DESMUME SAVE-|')])));
   assert.equal(B.lireSauvegarde(r.id).length, 512);
   assert.equal(B.ouvrir(r.id).reprise, false);
-  console.log('Tout est bon.');
-} finally {
+  // Même début et même fin : seule l'empreinte complète distingue les deux versions ; le .zip ne change rien
+  const gros = Buffer.alloc(3 * 1024 * 1024, 5);
+  const v1 = ecrire('v1.gba', gros);
+  gros[1.5 * 1024 * 1024] = 6;
+  const v2 = ecrire('v2.gba', gros);
+  assert.equal(C.reconnaitre(v1).id, C.reconnaitre(v2).id);
+  (async () => {
+    const [a, b, z] = await Promise.all([v1, v2, ecrire('v2.zip', zip('v2.gba', gros))].map(C.empreinteComplete));
+    assert.notEqual(a, b);
+    assert.equal(b, z);
+    assert.equal(await B.completer(r.id), await C.empreinteComplete(path.join(d, 'a.gb')));
+    console.log('Tout est bon.');
+  })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => fs.rmSync(d, { recursive: true, force: true }));
+} catch (e) {
   fs.rmSync(d, { recursive: true, force: true });
+  throw e;
 }
